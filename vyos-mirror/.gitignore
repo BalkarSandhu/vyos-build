@@ -1,0 +1,13 @@
+# Ephemeral working trees recreated by setup.sh -- not the "mirrored source"
+# of record, that's bundles/ (see .gitattributes, tracked via Git LFS).
+/mirrors/
+/workspace/
+
+# Downloaded tarballs/vendor artifacts, recreated by setup.sh from artifact_sources.
+/cache/
+
+# Generated per-run by build.sh, contains host-absolute paths.
+.gitconfig-mirror
+
+# git-am failure logs left behind by a conflicting patch (see sync.sh output).
+*.am.log

@@ -1,0 +1,66 @@
+name: Check mirror drift
+
+# Recommendation: keep this scheduled job in REPORT-ONLY mode. Actually
+# advancing moving-branch pins and reapplying local patches is left as a
+# manual `./sync.sh` run (optionally `./sync.sh --push`) once you've reviewed
+# the diff -- patch conflicts need a human to resolve them, and this repo's
+# own sync.sh design deliberately refuses to silently overwrite a patch that
+# no longer applies. This workflow's job is only to tell you when it's worth
+# looking, not to advance anything unattended.
+
+on:
+  schedule:
+    - cron: "0 6 * * 1" # weekly, Monday 06:00 UTC
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+
+      - name: Install jq
+        run: sudo apt-get update && sudo apt-get install -y jq
+
+      - name: Report drift (no writes, no push)
+        id: check
+        run: |
+          set +e
+          ./setup.sh --skip-artifacts
+          ./sync.sh --check | tee /tmp/sync-check.log
+          echo "exit_code=$?" >> "$GITHUB_OUTPUT"
+
+      - name: Open/update an issue if drift or conflicts were found
+        if: always()
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const log = fs.readFileSync('/tmp/sync-check.log', 'utf8');
+            const hasDrift = /would (advance|re-clone|\(re\)download)/.test(log);
+            if (!hasDrift) {
+              console.log('No drift detected, nothing to report.');
+              return;
+            }
+            const title = 'vyos-mirror: upstream drift detected';
+            const body = "Weekly drift check found upstream changes to review before running `./sync.sh` (and `--push` once satisfied):\n\n```\n" + log.slice(-60000) + "\n```";
+            const existing = await github.rest.issues.listForRepo({
+              owner: context.repo.owner, repo: context.repo.repo, state: 'open', labels: ['mirror-drift']
+            });
+            if (existing.data.length > 0) {
+              await github.rest.issues.update({
+                owner: context.repo.owner, repo: context.repo.repo,
+                issue_number: existing.data[0].number, body
+              });
+            } else {
+              await github.rest.issues.create({
+                owner: context.repo.owner, repo: context.repo.repo,
+                title, body, labels: ['mirror-drift']
+              });
+            }
