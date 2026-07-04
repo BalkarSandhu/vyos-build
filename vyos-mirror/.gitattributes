@@ -1,0 +1,4 @@
+# Git bundles are the actual mirrored source (see README "Mirror strategy").
+# They're binary and can be large (linux-firmware, vpp, podman, frr) -- store
+# via Git LFS rather than inline in the repo's normal object store.
+bundles/*.bundle filter=lfs diff=lfs merge=lfs -text
